@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>e621ng - Синхронизатор</title>
+<style>
+body { background-color: #00284d; color: #e1e1e1; font-family: Arial, sans-serif; margin: 0; padding: 20px; }
+.container { max-width: 900px; margin: 0 auto; background-color: #001f38; border: 1px solid #004073; border-radius: 8px; padding: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+h1 { color: #ff9900; text-align: center; margin-bottom: 25px; text-transform: uppercase; }
+.tabs { display: flex; gap: 5px; margin-bottom: 20px; }
+.tab-btn { flex: 1; padding: 12px; border: 1px solid #004073; background-color: #001528; color: #b0c4de; cursor: pointer; border-radius: 4px 4px 0 0; font-weight: bold; }
+.tab-btn.active { background-color: #0066cc; color: white; border-bottom-color: #0066cc; }
+.tab-content { display: none; padding: 20px; background-color: #001528; border: 1px solid #004073; border-radius: 0 0 4px 4px; }
+.tab-content.active { display: block; }
+.form-group { margin-bottom: 15px; }
+label { display: block; margin-bottom: 5px; font-weight: bold; color: #b0c4de; }
+input[type="text"] { width: 100%; padding: 10px; border: 1px solid #004073; border-radius: 4px; background-color: #001f38; color: #fff; box-sizing: border-box; }
+input[type="text"]:focus { outline: none; border-color: #ff9900; }
+.btn-row { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+button { padding: 12px 20px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 14px; transition: background 0.2s, opacity 0.2s; }
+.btn-calc { background-color: #0066cc; color: white; }
+.btn-calc:hover { background-color: #0052a3; }
+.btn-download { background-color: #17a2b8; color: white; }
+.btn-download:hover { background-color: #138496; }
+.btn-start { background-color: #28a745; color: white; }
+.btn-start:hover { background-color: #218838; }
+.btn-refresh { background-color: #6c757d; color: white; }
+.btn-check { background-color: #fd7e14; color: white; }
+.btn-check:hover { background-color: #e06b0c; }
+.btn-secondary { background-color: #004073; color: white; }
+.btn-secondary:hover { background-color: #005295; }
+.btn-skip-exists { background-color: #6c757d; color: #fff; }
+.btn-skip-exists:not(:disabled):hover { background-color: #5a6268; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+.result-box { background-color: #001f38; border-left: 4px solid #ff9900; padding: 15px; margin-top: 20px; border-radius: 0 4px 4px 0; }
+.status-box { background-color: #1c2833; border: 1px solid #ff9900; padding: 15px; margin-top: 20px; border-radius: 4px; text-align: center; }
+.progress-bar-container { background-color: #001528; border-radius: 4px; height: 20px; width: 100%; margin-top: 10px; overflow: hidden; }
+.progress-bar { background-color: #ff9900; height: 100%; width: 0%; transition: width 0.3s; }
+.archives-list { max-height: 500px; overflow-y: auto; background-color: #001f38; border: 1px solid #004073; border-radius: 4px; padding: 10px; margin-top: 10px; }
+
+/* Интерактивные карточки */
+.archive-item { padding: 12px; border-bottom: 1px solid #004073; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: background-color 0.15s; user-select: none; }
+.archive-item:last-child { border-bottom: none; }
+.archive-item:hover { background-color: #002b4d; }
+.archive-item input[type="checkbox"] { cursor: pointer; transform: scale(1.1); margin: 0; }
+.archive-item label { flex: 1; margin: 0; font-weight: normal; cursor: pointer; pointer-events: none; } /* Отключаем pointer-events у label, чтобы клик шел на карточку */
+.archive-item label .path { font-weight: bold; color: #fff; }
+.archive-item label .md5 { font-size: 11px; color: #8899aa; margin-top: 2px; }
+.archive-size { color: #b0c4de; font-size: 12px; margin-right: 10px; white-space: nowrap; }
+
+.status-icon { font-size: 16px; width: 22px; display: inline-block; text-align: center; flex-shrink: 0; }
+.status-icon.exists { color: #28a745; }
+.status-icon.missing { color: #dc3545; }
+.status-icon.unknown { color: #6c757d; }
+.status-icon.loading { color: #ffc107; }
+.empty-msg { color: #b0c4de; text-align: center; padding: 20px; }
+.stats-bar { background-color: #001f38; padding: 10px 15px; border-radius: 4px; margin-top: 10px; display: flex; gap: 20px; font-size: 13px; flex-wrap: wrap; }
+.stats-bar span { display: inline-flex; align-items: center; gap: 5px; }
+.stat-exists { color: #28a745; }
+.stat-missing { color: #dc3545; }
+.stat-unknown { color: #6c757d; }
+
+/* Switch toggle для прокси */
+.switch-container { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
+.switch { position: relative; display: inline-block; width: 50px; height: 24px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #004073; transition: .4s; border-radius: 24px; }
+.slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+input:checked + .slider { background-color: #28a745; }
+input:checked + .slider:before { transform: translateX(26px); }
+.switch-label { font-weight: bold; color: #b0c4de; }
+.proxy-disabled { opacity: 0.5; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>e621ng Синхронизация</h1>
+    
+    <div class="tabs">
+        <div class="tab-btn active" onclick="switchTab('prepare')">📦 Prepare Files</div>
+        <div class="tab-btn" onclick="switchTab('import')">🚀 Import Archives</div>
+    </div>
+    
+    <div class="tab-content active" id="tab-prepare">
+        <div class="form-group">
+            <label>Теги для поиска (через пробел):</label>
+            <input type="text" id="tags" value="kate_fox" placeholder="например: kate_fox fox">
+        </div>
+        
+        <div class="switch-container">
+            <label class="switch">
+                <input type="checkbox" id="proxy_enabled" {{ 'checked' if default_proxy_enabled else '' }} onchange="toggleProxy()">
+                <span class="slider"></span>
+            </label>
+            <span class="switch-label">Использовать прокси</span>
+        </div>
+        
+        <div class="form-group" id="proxy_group">
+            <label>Прокси (для обхода блокировки e621):</label>
+            <input type="text" id="proxy" value="{{ default_proxy }}" placeholder="например: http://127.0.0.1:1080">
+        </div>
+        
+        <div class="form-group">
+            <label>Оригинальный e621 Логин:</label>
+            <input type="text" id="orig_user" value="{{ default_orig_user }}" placeholder="Твой юзернейм на ориге">
+        </div>
+        <div class="form-group">            <label>Оригинальный e621 API Ключ:</label>
+            <input type="text" id="orig_key" value="{{ default_orig_key }}" placeholder="Ключ от оригинального сайта">
+        </div>
+        
+        <div class="btn-row">
+            <button class="btn-calc" onclick="calculateStats()">📊 Посчитать объём</button>
+            <button class="btn-download" id="downloadBtn" onclick="startPrepare()">⬇ Download (Prepare Files)</button>
+        </div>
+        
+        <div class="result-box" id="resultBox" style="display:none;">
+            <p><strong>Всего постов:</strong> <span id="resCount">0</span></p>
+            <p><strong>Точный вес:</strong> <span id="resSize">0 МБ</span></p>
+        </div>
+    </div>
+    
+    <div class="tab-content" id="tab-import">
+        <div class="form-group">
+            <label>Адрес локального e621ng сервера:</label>
+            <input type="text" id="dest_url" value="{{ default_local_url }}">
+        </div>
+        <div class="form-group">
+            <label>Локальный e621ng Логин:</label>
+            <input type="text" id="local_user" value="{{ default_local_user }}" placeholder="admin">
+        </div>
+        <div class="form-group">
+            <label>Локальный e621ng API Ключ:</label>
+            <input type="text" id="local_key" value="{{ default_local_key }}">
+        </div>
+        
+        <div class="btn-row">
+            <button class="btn-refresh" onclick="loadArchives()">🔄 Обновить список</button>
+            <button class="btn-check" id="checkBtn" onclick="checkArchives()">🔍 Проверить на сервере</button>
+            <button class="btn-secondary" onclick="selectAll()">Select All</button>
+            <button class="btn-secondary" onclick="deselectAll()">Deselect All</button>
+            <button class="btn-skip-exists" id="skipExistsBtn" onclick="deselectExisting()" disabled>💫 Снять выделение с существующих</button>
+        </div>
+        
+        <div class="stats-bar" id="statsBar" style="display:none;">
+            <span class="stat-exists">✅ На сервере: <b id="statExists">0</b></span>
+            <span class="stat-missing">❌ Отсутствуют: <b id="statMissing">0</b></span>
+            <span class="stat-unknown">❓ Неизвестно: <b id="statUnknown">0</b></span>
+        </div>
+        
+        <div class="archives-list" id="archivesList">
+            <div class="empty-msg">Нажмите "Обновить список"</div>
+        </div>
+        
+        <div class="btn-row">
+            <button class="btn-start" onclick="startImport()">🚀 Run Sync</button>
+        </div>    </div>
+    
+    <div class="status-box" id="statusBox" style="display:none;">
+        <div id="statusText">Подготовка...</div>
+        <div class="progress-bar-container">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentArchives = [];
+let archivesStatuses = {};
+let hasCheckedStatuses = false; // Флаг, была ли выполнена проверка
+
+function switchTab(name) {
+    document.querySelectorAll('.tab-btn').forEach((el, i) => {
+        el.classList.toggle('active', (name === 'prepare' && i === 0) || (name === 'import' && i === 1));
+    });
+    document.getElementById('tab-prepare').classList.toggle('active', name === 'prepare');
+    document.getElementById('tab-import').classList.toggle('active', name === 'import');
+}
+
+function toggleProxy() {
+    const enabled = document.getElementById('proxy_enabled').checked;
+    const proxyGroup = document.getElementById('proxy_group');
+    if (enabled) {
+        proxyGroup.classList.remove('proxy-disabled');
+    } else {
+        proxyGroup.classList.add('proxy-disabled');
+    }
+}
+
+window.addEventListener('load', toggleProxy);
+
+async function calculateStats() {
+    const tags = document.getElementById('tags').value;
+    const orig_user = document.getElementById('orig_user').value;
+    const orig_key = document.getElementById('orig_key').value;
+    const proxy_enabled = document.getElementById('proxy_enabled').checked;
+    const proxy = proxy_enabled ? document.getElementById('proxy').value : null;
+    
+    if (!tags || !orig_user || !orig_key) {
+        alert("Заполни теги, логин и API ключ!");
+        return;
+    }
+    
+    document.getElementById('resCount').innerText = "Сканируем...";
+    document.getElementById('resSize').innerText = "Подсчитываем...";    document.getElementById('resultBox').style.display = "block";
+    
+    try {
+        const res = await fetch('/api/calculate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ tags, orig_user, orig_key, proxy })
+        });
+        const data = await res.json();
+        if (data.error) { alert("Ошибка: " + data.error); return; }
+        
+        document.getElementById('resCount').innerText = data.total_count;
+        document.getElementById('resSize').innerText = data.total_size_mb.toFixed(2) + " МБ (" + data.total_size_gb.toFixed(3) + " ГБ)";
+    } catch (e) {
+        alert("Ошибка сети: " + e);
+    }
+}
+
+async function startPrepare() {
+    const proxy_enabled = document.getElementById('proxy_enabled').checked;
+    const proxy = proxy_enabled ? document.getElementById('proxy').value : null;
+    
+    const payload = {
+        tags: document.getElementById('tags').value,
+        orig_user: document.getElementById('orig_user').value,
+        orig_key: document.getElementById('orig_key').value,
+        proxy: proxy,
+        proxy_enabled: proxy_enabled
+    };
+    
+    try {
+        const res = await fetch('/api/prepare', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+            document.getElementById('statusBox').style.display = "block";
+            document.getElementById('downloadBtn').disabled = true;
+            checkStatus();
+        } else {
+            alert("Ошибка: " + (data.error || "неизвестная"));
+        }
+    } catch (e) {
+        alert("Ошибка сети: " + e);
+    }
+}
+
+async function loadArchives() {    const list = document.getElementById('archivesList');
+    list.innerHTML = '<div class="empty-msg">Загружаем список архивов...</div>';
+    hasCheckedStatuses = false;
+    document.getElementById('skipExistsBtn').disabled = true;
+    
+    try {
+        const res = await fetch('/api/archives');
+        const data = await res.json();
+        
+        currentArchives = data.archives || [];
+        archivesStatuses = {};
+        
+        if (currentArchives.length === 0) {
+            list.innerHTML = '<div class="empty-msg">Архивы не найдены в Downloads/</div>';
+            document.getElementById('statsBar').style.display = "none";
+            return;
+        }
+        
+        renderArchivesList();
+    } catch (e) {
+        list.innerHTML = '<div class="empty-msg">Ошибка загрузки: ' + e + '</div>';
+    }
+}
+
+function renderArchivesList() {
+    const list = document.getElementById('archivesList');
+    list.innerHTML = '';
+    
+    currentArchives.forEach(arc => {
+        const item = document.createElement('div');
+        item.className = 'archive-item';
+        
+        // Обработчик клика на всю карточку
+        item.onclick = function(e) {
+            // Если кликнули непосредственно на чекбокс, не дублируем действие
+            if (e.target.tagName === 'INPUT') return;
+            const cb = item.querySelector('.archive-check');
+            cb.checked = !cb.checked;
+        };
+        
+        const status = archivesStatuses[arc.path];
+        let statusIcon;
+        if (status === true) {
+            statusIcon = '<span class="status-icon exists" title="Пост уже есть на сервере (MD5 совпадает)">✅</span>';
+        } else if (status === false) {
+            statusIcon = '<span class="status-icon missing" title="Пост отсутствует на сервере">❌</span>';
+        } else if (status === null) {
+            statusIcon = '<span class="status-icon unknown" title="Не удалось проверить (нет MD5 или ошибка)">❓</span>';
+        } else {
+            statusIcon = '<span class="status-icon loading" title="Не проверено">⏳</span>';
+        }
+        
+        const md5Short = arc.md5 ? arc.md5.substring(0, 8) + '...' : 'нет MD5';
+        const postIdLabel = arc.post_id ? ` [#${arc.post_id}]` : '';
+        
+        item.innerHTML = `
+            <input type="checkbox" class="archive-check" data-path="${arc.path}" value="${arc.path}" checked>
+            ${statusIcon}
+            <label>
+                <div class="path">${arc.rel_path}${postIdLabel}</div>                <div class="md5">MD5: ${md5Short}</div>
+            </label>
+            <span class="archive-size">${arc.size_mb} МБ</span>
+        `;
+        list.appendChild(item);
+    });
+    
+    updateStats();
+}
+
+function updateStats() {
+    let exists = 0, missing = 0, unknown = 0;
+    Object.values(archivesStatuses).forEach(s => {
+        if (s === true) exists++;
+        else if (s === false) missing++;
+        else unknown++;
+    });
+    
+    if (Object.keys(archivesStatuses).length > 0) {
+        document.getElementById('statExists').innerText = exists;
+        document.getElementById('statMissing').innerText = missing;
+        document.getElementById('statUnknown').innerText = unknown;
+        document.getElementById('statsBar').style.display = "flex";
+    } else {
+        document.getElementById('statsBar').style.display = "none";
+    }
+}
+
+async function checkArchives() {
+    if (currentArchives.length === 0) {
+        alert("Сначала загрузи список архивов!");
+        return;
+    }
+    
+    const local_key = document.getElementById('local_key').value;
+    const local_user = document.getElementById('local_user').value;
+    const dest_url = document.getElementById('dest_url').value;
+    
+    if (!local_key || !dest_url) {
+        alert("Укажи локальный ключ и адрес сервера!");
+        return;
+    }
+    
+    currentArchives.forEach(arc => {
+        archivesStatuses[arc.path] = undefined;
+    });
+    renderArchivesList();
+    
+    const checkBtn = document.getElementById('checkBtn');
+    checkBtn.disabled = true;    checkBtn.innerText = '⏳ Проверяем...';
+    
+    const paths = currentArchives.map(a => a.path);
+    
+    try {
+        const res = await fetch('/api/check_archives', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ archives: paths, local_key, local_user, dest_url })
+        });
+        const data = await res.json();
+        
+        if (data.error) {
+            alert("Ошибка проверки: " + data.error);
+            return;
+        }
+        
+        archivesStatuses = data.statuses || {};
+        hasCheckedStatuses = true;
+        document.getElementById('skipExistsBtn').disabled = false; // Активируем кнопку очистки
+        renderArchivesList();
+        
+    } catch (e) {
+        alert("Ошибка сети: " + e);
+    } finally {
+        checkBtn.disabled = false;
+        checkBtn.innerText = '🔍 Проверить на сервере';
+    }
+}
+
+function selectAll() {
+    document.querySelectorAll('.archive-check').forEach(cb => cb.checked = true);
+}
+
+function deselectAll() {
+    document.querySelectorAll('.archive-check').forEach(cb => cb.checked = false);
+}
+
+// Функция для снятия выделения с тех постов, которые уже есть на сервере
+function deselectExisting() {
+    if (!hasCheckedStatuses) return;
+    
+    document.querySelectorAll('.archive-check').forEach(cb => {
+        const path = cb.getAttribute('data-path');
+        if (archivesStatuses[path] === true) {
+            cb.checked = false;
+        }
+    });
+}
+
+async function startImport() {
+    const checked = document.querySelectorAll('.archive-check:checked');
+    if (checked.length === 0) {
+        alert("Выбери хотя бы один архив!");
+        return;
+    }
+    
+    const payload = {
+        archives: Array.from(checked).map(cb => cb.value),
+        local_key: document.getElementById('local_key').value,
+        local_user: document.getElementById('local_user').value,
+        dest_url: document.getElementById('dest_url').value
+    };
+    try {
+        const res = await fetch('/api/import', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+            document.getElementById('statusBox').style.display = "block";
+            checkStatus();
+        } else {
+            alert("Ошибка: " + (data.error || "неизвестная"));
+        }
+    } catch (e) {
+        alert("Ошибка сети: " + e);
+    }
+}
+
+async function checkStatus() {
+    try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        
+        document.getElementById('statusBox').style.display = "block";
+        document.getElementById('statusText').innerText = data.status_text;
+        
+        let percent = data.total_posts > 0 ? (data.current_post / data.total_posts) * 100 : 0;
+        document.getElementById('progressBar').style.width = percent + "%";
+        
+        if (data.running) {
+            setTimeout(checkStatus, 1000);
+        } else {
+            document.getElementById('downloadBtn').disabled = false;
+            alert("Операция завершена!");
+            loadArchives();
+        }
+    } catch (e) {
+        console.error("Ошибка проверки статуса:", e);
+    }
+}
+
+window.addEventListener('load', loadArchives);
+</script>
+</body>
+</html>
